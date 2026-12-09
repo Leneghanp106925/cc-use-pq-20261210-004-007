@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>山林补植巡查台</title>
+  <link rel="stylesheet" href="/field.css">
+  <script type="module" src="__ENTRY__"></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="/" class="brand">山林补植巡查台</a>
+    <nav aria-label="工作区">
+      <a href="/?view=record" data-nav="record">巡查记录</a>
+      <a href="/?view=dispatch" data-nav="dispatch">补水派工</a>
+      <a href="/?view=ledger" data-nav="ledger">作业台账</a>
+      <a href="/?view=terrain" data-nav="terrain">地形与趋势</a>
+    </nav>
+  </header>
+  <main id="workspace" aria-busy="true"></main>
+  <p id="notice" role="status" aria-live="polite"></p>
+</body>
+</html>
