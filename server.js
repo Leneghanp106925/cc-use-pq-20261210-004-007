@@ -10,6 +10,7 @@ import { plan } from './water/planning.js';
 import { orders } from './water/orders.js';
 import { openBook } from './logbook/database.js';
 import { exportTrace, trace } from './logbook/trace.js';
+import { handover, ledger, summary } from './survey/reviews.js';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -52,8 +53,10 @@ function readBook(book, path, query) {
   const at = book.now();
   if (path === '/api/overview') {
     return { revision: state.revision, at, plots: overview(state, at),
-      stations: stations.map(row => ({ ...row, pool: balance(state, row.id) })) };
+      stations: stations.map(row => ({ ...row, pool: balance(state, row.id) })), handover: summary(state) };
   }
+  if (path === '/api/handover') return handover(state, at);
+  if (path === '/api/reviews') return { at, reviews: ledger(state) };
   if (path === '/api/trend') {
     const limit = query.get('limit') ?? '30';
     need(/^(?:[1-9]|[1-5]\d|60)$/.test(limit), 'limit', '趋势条数须在 1 到 60 之间');

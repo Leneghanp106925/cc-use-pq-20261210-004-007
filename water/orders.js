@@ -1,5 +1,5 @@
-import { plot } from '../land/plots.js';
-import { history, instant, integer, label, need } from '../survey/records.js';
+import { instant, integer, label, need } from '../survey/records.js';
+import { applicable, pendingFor } from '../survey/reviews.js';
 import { plan } from './planning.js';
 
 function order(state, id) {
@@ -31,6 +31,8 @@ export function issue(state, raw, at) {
 export function deliver(state, raw, at) {
   const job = order(state, raw.id);
   need(job.status === 'issued', 'status', '派工已办理出水或已撤单', 409);
+  need(!job.held, 'held', '这处读数待交班复核，原安排暂缓中；先复核或恢复原安排再出水', 409,
+    ...(job.held ? [{ review: job.held.review, plot: job.held.plot }] : []));
   need(Array.isArray(raw.delivery) && raw.delivery.length === job.picks.length,
     'delivery', '须逐个填写派工样地的实浇量');
   const keys = new Set(raw.delivery.map(item => item?.id));
@@ -64,8 +66,8 @@ export function followup(state, raw, at) {
   need(job.status === 'watered', 'status', '目前无需登记该派工的复查', 409);
   const required = job.delivery.filter(row => row.liters > 0);
   const evaluations = required.map(row => {
-    const latest = history(state, row.id).at(-1);
-    need(latest && latest.at > job.wateredAt, 'followup', '仍缺少浇灌后的样地巡查', 422, { plot: row.id });
+    const latest = afterTiming(state, row.id, job);
+    need(latest, 'followup', '仍缺少浇灌后的样地巡查', 422, { plot: row.id });
     return { id: row.id, record: latest.id, moisture: latest.moisture,
       result: latest.moisture > 28 ? 'recovered' : 'still-dry' };
   });
@@ -73,6 +75,14 @@ export function followup(state, raw, at) {
   job.closedAt = at;
   job.evaluations = evaluations;
   return job;
+}
+
+// A review can still serve as seedling evidence, yet it never rewinds water
+// that really went out. Follow-up is judged on the latest applicable reading
+// captured after the delivery actually happened, not on when it was ruled.
+function afterTiming(state, site, job) {
+  if (pendingFor(state, site)) return null;
+  return applicable(state, site).filter(row => row.at > job.wateredAt).at(-1) ?? null;
 }
 
 export function orders(state, selected) {

@@ -48,7 +48,8 @@ export async function render({ read, write, report, query, current }) {
     try {
       const result = await flush(localStorage, write);
       update();
-      report(result.waiting ? '本机草稿已保留，恢复连接后可补传' : '已确认上传 ' + result.sent + ' 条', result.waiting);
+      report(result.waiting ? '本机草稿已保留，恢复连接后可补传' : '已确认上传 ' + result.sent +
+        ' 条' + (result.reviews.length ? '，' + result.reviews.length + ' 处读数待交班复核' : ''), result.waiting);
     } catch (error) {
       report(error.message, true);
     } finally {

@@ -10,6 +10,8 @@ import { launch, record } from './browser.js';
 import { compare } from './metric.js';
 import { openBook } from '../logbook/database.js';
 import { createField } from '../server.js';
+import { handoverAcceptance } from './handover.js';
+import { holdAcceptance } from './hold.js';
 
 const fresh = '2026-12-01T10:00:00.000Z';
 const later = '2026-12-01T10:04:00.000Z';
@@ -161,17 +163,20 @@ export async function acceptance() {
     const split = await run(engine, join(root, 'split'), tour, false);
     const single = await run(engine, join(root, 'single'), tour, false);
     const narrow = await run(engine, join(root, 'split'), mobile, true);
+    const shift = await handoverAcceptance({ engine, root: join(root, 'handover') });
+    const hold = await holdAcceptance();
     const comparison = compare(split, single);
     assert.deepEqual(split.actual, single.actual);
     assert.ok(comparison.saved > 0);
     assert.equal(split.stages[0].scripts.requests, 1);
     assert.ok(split.coverage.length >= 5);
     assert.equal(single.coverage.length, 1);
-    for (const trace of [split, single, narrow]) {
+    for (const trace of [split, single, narrow, shift.split, shift.terminal, hold]) {
       assert.deepEqual(trace.errors, []);
       assert.ok(trace.screens.content <= trace.screens.width);
+      assert.ok(trace.layoutShift < 0.1);
     }
-    return { comparison, split, single, narrow };
+    return { comparison, split, single, narrow, shift, hold };
   } finally {
     await engine?.close();
     await rm(root, { recursive: true, force: true });

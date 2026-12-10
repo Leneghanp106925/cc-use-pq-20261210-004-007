@@ -1,4 +1,5 @@
 import { plot } from '../land/plots.js';
+import { audit } from './reviews.js';
 
 export class Problem extends Error {
   constructor(code, message, status = 400, details) {
@@ -52,8 +53,9 @@ export function observe(state, raw, receivedAt) {
     note: label(raw.note, 160, '巡查备注'),
   };
   state.observations.push(row);
+  const review = audit(state, row, received);
   const latest = history(state, site.id).at(-1);
-  return { record: row, latest: latest.id === row.id };
+  return { record: row, latest: latest.id === row.id, review: review?.id ?? null };
 }
 
 export function history(state, site) {

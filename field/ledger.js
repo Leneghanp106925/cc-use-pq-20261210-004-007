@@ -37,19 +37,35 @@ function process(job, now, submit) {
   field('办理说明', note), el('div', { class: 'line' }, deliver, cancel));
 }
 
-function workCard(job, now, submit) {
+function workCard(job, now, submit, input = {}) {
   const headings = new Map(job.picks.map(pick => [pick.id, pick.name]));
+  const held = job.held ? job.picks.find(row => row.id === job.held.plot) : null;
   const details = job.delivery?.map(item => el('li', { 'data-delivered': item.id },
     headings.get(item.id) + ' · 实浇 ' + item.liters + ' 升')) ??
     job.picks.map(item => el('li', {}, item.name + ' · 预留 ' + item.liters + ' 升'));
+  const holding = input.hold === job.id ? el('section', { 'data-holding': job.id }, el('h3', {}, '暂缓这一处'),
+    field('复核员', input.reviewer), field('说明', input.note),
+    el('p', { class: 'muted' }, '暂缓只记录待核，水仍为原安排保留；复核后可恢复。'),
+    el('div', { class: 'line' }, button('确认暂缓', () => {
+      if (!input.reviewer.reportValidity()) return;
+      void submit('hold', { id: job.id, review: input.review, by: input.reviewer.value, note: input.note.value });
+    }, 'secondary'))) : null;
   return el('article', { class: 'card', 'data-order': job.id, 'data-order-status': job.status },
     el('h2', {}, '派工 #' + job.id + ' · ' + statuses[job.status]),
     el('p', {}, job.crew + ' · 签发 ' + formatTime(job.issuedAt) + ' UTC'),
     el('ul', {}, details),
     job.deliveryNote ? el('p', {}, job.deliveryNote) : null,
     job.cancelReason ? el('p', {}, '撤单原因：' + job.cancelReason) : null,
+    holding,
+    held ? el('section', { 'data-order-held': job.held.review, class: 'line' },
+      el('p', {}, '这处读数待交班复核，原安排仍保留；复核后可继续出水。'),
+      el('a', { href: '/?view=handover&review=' + job.held.review }, '查看交班复核'),
+      el('a', { href: '/?view=dispatch&station=' + job.station }, '找到原安排'),
+      button('恢复原安排', () => submit('resume', { id: job.id }), 'secondary')) : null,
     job.status === 'issued' ? process(job, now, submit) : null,
-    job.status === 'watered' ? button('核对浇后复查', () => submit('followup', { id: job.id })) : null,
+    job.status === 'watered' ? el('section', { class: 'line' },
+      el('a', { href: '/?view=handover&plot=' + (job.delivery.find(row => row.liters > 0)?.id ?? '') }, '查看交班复核'),
+      button('核对浇后复查', () => submit('followup', { id: job.id }))) : null,
     job.evaluations ? el('ul', {}, job.evaluations.map(row => el('li', { 'data-followup': row.id },
       headings.get(row.id) + ' · 巡查 #' + row.record + ' · ' +
       (row.result === 'recovered' ? '湿度恢复' : '仍干燥') + ' · 湿度 ' + row.moisture + '%'))) : null);
@@ -62,13 +78,20 @@ export async function render({ read, write, query, report, refresh }) {
   ]);
   const selected = plots.find(row => row.id === query.get('plot')) ?? plots[0];
   const trail = await read('trace', { plot: selected.id });
+  const hold = query.get('hold');
   let writing = false;
+  const review = query.get('review');
+  const reviewer = el('input', { name: 'reviewer', maxlength: 28, value: '交班复核', required: true });
+  const note = el('input', { name: 'note', maxlength: 160, value: '交班复核中' });
+  const input = { hold: hold ? Number(hold) : null, reviewer, note,
+    review: review ? Number(review) : null };
   const submit = async (action, data) => {
     if (writing) return;
     writing = true;
     try {
       await write(action, data);
       refresh();
+      return;
     } catch (error) {
       report(error.message, true);
     } finally {
@@ -81,5 +104,5 @@ export async function render({ read, write, query, report, refresh }) {
         el('a', { href: '/?view=ledger&status=' + key, 'aria-current': status === key ? 'page' : null }, title))),
     timeline(plots, query, trail),
     el('section', { class: 'stack' }, orders.length ?
-      orders.map(job => workCard(job, at, submit)) : el('p', {}, '没有符合条件的派工。'))];
+      orders.map(job => workCard(job, at, submit, input)) : el('p', {}, '没有符合条件的派工。'))];
 }

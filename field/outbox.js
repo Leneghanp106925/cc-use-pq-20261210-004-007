@@ -31,21 +31,23 @@ export async function flush(storage, write) {
   if (working) return { sent: 0, waiting: true, active: true };
   working = true;
   let sent = 0;
+  const reviews = [];
   try {
     for (const item of drafts(storage)) {
       if (item.error) continue;
       try {
-        await write('observe', item.data, item.key);
+        const result = await write('observe', item.data, item.key);
+        if (result?.value?.review) reviews.push(result.value.review);
         discard(storage, item.id);
         sent++;
       } catch (error) {
-        if (!(error.status >= 400 && error.status < 500)) return { sent, waiting: true };
+        if (!(error.status >= 400 && error.status < 500)) return { sent, waiting: true, reviews };
         if (storage.getItem(item.id) !== null) {
           storage.setItem(item.id, JSON.stringify({ key: item.key, data: item.data, error: error.message }));
         }
       }
     }
-    return { sent, waiting: false };
+    return { sent, waiting: false, reviews };
   } finally {
     working = false;
   }

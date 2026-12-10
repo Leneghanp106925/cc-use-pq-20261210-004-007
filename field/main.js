@@ -5,6 +5,7 @@ const loaders = {
   dispatch: () => import('./dispatch.js'),
   ledger: () => import('./ledger.js'),
   terrain: () => import('./terrain.js'),
+  handover: () => import('./handover.js'),
 };
 const workspace = document.querySelector('#workspace');
 const notice = document.querySelector('#notice');
@@ -38,7 +39,11 @@ async function home(read) {
     el('section', { class: 'grid', 'aria-label': '水站余量' },
       result.stations.map(site => el('article', { class: 'card', 'data-station': site.id },
         el('h2', {}, site.name), el('p', {}, '可用 ' + site.pool.available + ' 升 · 已留 ' + site.pool.reserved + ' 升'),
-        el('a', { href: '/?view=dispatch&station=' + site.id }, '查看' + site.name))))];
+        el('a', { href: '/?view=dispatch&station=' + site.id }, '查看' + site.name)))),
+    el('section', { class: 'card', 'data-handover': result.handover.pending },
+      el('h2', {}, '交班待办'),
+      el('p', {}, result.handover.pending ? result.handover.pending + ' 处读数待核，需复核员给出结论。' : '暂无待核争议。'),
+      el('a', { href: '/?view=handover' }, '进入交班入口'))];
 }
 
 async function render() {

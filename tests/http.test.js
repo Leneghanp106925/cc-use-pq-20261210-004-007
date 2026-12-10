@@ -125,3 +125,57 @@ test('资源缓存、快速错误和趋势条数维持各自边界', async t => 
   assert.equal(latest.records[0].moisture, 25);
   assert.equal(latest.records[0].lagMinutes, 20);
 });
+
+test('交班接口先给出待核清单，复核结论经台账与管线延续', async t => {
+  const { get, post } = await serve(t);
+  const base = {
+    plot: 'ridge', at: '2026-12-01T09:00:00.000Z', sampled: 10, alive: 8,
+    moisture: 12, symptoms: 0, observer: '南坡巡查班', note: '坡面无水',
+  };
+  assert.equal((await post('observe', 'survey-seed-1', base)).status, 201);
+  const preview = await (await get('/api/plan?station=west')).json();
+  assert.equal((await post('issue', 'dispatch-seed-1', {
+    station: 'west', stamp: preview.stamp, crew: '南坡作业班',
+  })).status, 201);
+  const opened = await get('/api/handover');
+  assert.equal(opened.status, 200);
+  const idle = await opened.json();
+  assert.equal(idle.summary.pending, 0);
+  assert.deepEqual(idle.reviews, []);
+  const dry = await post('observe', 'survey-claim-dry', {
+    ...base, at: '2026-12-01T09:50:00.000Z', moisture: 10,
+  });
+  assert.equal(dry.status, 201);
+  const wet = await post('observe', 'survey-claim-wet', {
+    ...base, at: '2026-12-01T09:52:00.000Z', moisture: 47, observer: '北坡巡查班',
+  });
+  assert.equal(wet.status, 201);
+  assert.equal((await wet.json()).value.review, 1);
+  const view = await (await get('/api/handover')).json();
+  assert.equal(view.summary.pending, 1);
+  const item = view.reviews[0];
+  assert.deepEqual(item.readings.map(row => row.id), [1, 3]);
+  assert.equal(item.impact.id, 1);
+  assert.equal(item.effect.canContinue, true);
+  assert.match(item.effect.link, /view=ledger/);
+  assert.ok(item.before.some(row => row.kind === 'issue'));
+  const blocked = await (await get('/api/overview')).json();
+  assert.equal(blocked.handover.pending, 1);
+  assert.equal(blocked.plots.find(row => row.id === 'ridge').risk.code, 'disputed');
+  const settled = await post('resolve', 'review-settle-1', {
+    id: 1, reading: 1, reviewer: '交班复核', note: '坡面仍干',
+  });
+  assert.equal(settled.status, 201);
+  const value = (await settled.json()).value;
+  assert.equal(value.decision, 'dry');
+  assert.equal(value.before.length >= 2, true);
+  const ledger = await (await get('/api/reviews')).json();
+  assert.equal(ledger.reviews[0].status, 'resolved');
+  assert.equal(ledger.reviews[0].decision, 'dry');
+  const trail = await (await get('/api/trace?plot=ridge')).json();
+  assert.ok(trail.events.some(row => row.kind === 'review'), '台账记录了交班结论');
+  assert.equal((await post('resolve', 'review-settle-2', { id: 1, decision: 'watered' })).status, 409);
+  assert.equal((await post('resolve', 'review-settle-3', { id: 9, decision: 'dry' })).status, 404);
+  assert.equal((await post('resolve', 'review-settle-4', { id: 1 })).status, 409,
+    '已复核的争议不接受第二次结论');
+});
